@@ -1,3 +1,19 @@
+/* Page setup for print accuracy */
+@page {
+  size: 8.5in 11in;
+  margin: 0;
+}
+
+@media print {
+  html, body {
+    width: 8.5in;
+    height: 11in;
+    margin: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
 /* Reset styles for consistent printing */
 * {
   margin: 0;
@@ -12,8 +28,6 @@ body {
   padding-bottom: 0.5in; /* Adjust to match template margins */
   padding-left: 0.19in; /* Adjust to match template margins */
   padding-right: 0.19in; /* Adjust to match template margins */
-  margin: 0;
-  padding: 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -25,12 +39,12 @@ body {
   grid-template-rows: repeat(10, 1in); /* Adjust label height */
   column-gap: 0.125in; /* Adjust gutter size */
   row-gap: 0in; /* Adjust gutter size */
-
+  break-after: page;
 }
 
 .label {
   /* Optional: for debugging layout */
-  /* border: 1px solid #000; */
+  border: 1px solid #000;
   padding: 0.1in; /* Add some padding for content */
   text-align: center;
   font-size: 9pt;
