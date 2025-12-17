@@ -23,23 +23,25 @@
 
 body {
   width: 8.5in; /* Letter size width */
-  height: 11in; /* Letter size height */
+  margin: 0 auto;
+}
+
+.page {
+  width: 8.5in;
+  height: 11in;
   padding-top: 0.5in; /* Adjust to match template margins */
   padding-bottom: 0.5in; /* Adjust to match template margins */
   padding-left: 0.19in; /* Adjust to match template margins */
   padding-right: 0.19in; /* Adjust to match template margins */
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
 
-.page {
   display: grid;
   grid-template-columns: repeat(3, 2.625in); /* Adjust label width */
   grid-template-rows: repeat(10, 1in); /* Adjust label height */
   column-gap: 0.125in; /* Adjust gutter size */
   row-gap: 0in; /* Adjust gutter size */
+
   break-after: page;
+  page-break-after: always; /* Legacy support */
 }
 
 .label {

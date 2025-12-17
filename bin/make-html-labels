@@ -23,6 +23,10 @@ def parse(args)
             options[:format] = fmt
         end
 
+        opts.on('--single-file', "Output all pages to a single HTML file instead of one file per page") do
+            options[:single_file] = true
+        end
+
         opts.separator ""
         # opts.separator format_docs
 
@@ -146,26 +150,53 @@ def main(args)
         warn "Headers: #{headers.inspect}"
 
       template = File.read('label_template.html')
-      # rows = File.read(merge_data).split("\n").map {|line| line.split("\t")}
-      rows.each_slice(30).each.with_index do |rows, idx|
-        label_rows = []
-        rows.each do |row|
-          is_long = row['Name'].length >= 35
-          if is_long
-            warn "Adding line break to long name: #{row['Name']}"
-            row['Name'] = row['Name'].sub(' and ', ' &<br>')
-          end
-          row_html = <<-HTML
+      single_file = options[:single_file]
+
+      if single_file
+        all_pages = []
+        rows.each_slice(30).each do |page_rows|
+          label_rows = []
+          page_rows.each do |row|
+            is_long = row['Name'].length >= 35
+            if is_long
+              warn "Adding line break to long name: #{row['Name']}"
+              row['Name'] = row['Name'].sub(' and ', ' &<br>')
+            end
+            row_html = <<-HTML
           <div class="label">
             <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
             <div class="street">#{row['Street']}</div>
             <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>
           </div>
-          HTML
-          label_rows << row_html
+            HTML
+            label_rows << row_html
+          end
+          all_pages << "<div class=\"page\">\n#{label_rows.join("\n")}\n  </div>"
         end
-        html = template.sub('<!-- LABELS -->', label_rows.join("\n"))
-        File.write("output_#{idx}.html", html)
+        html = template.sub('<div class="page">', '').sub('</div>', '')
+        html = html.sub('<!-- LABELS -->', all_pages.join("\n"))
+        File.write("output.html", html)
+      else
+        rows.each_slice(30).each.with_index do |page_rows, idx|
+          label_rows = []
+          page_rows.each do |row|
+            is_long = row['Name'].length >= 35
+            if is_long
+              warn "Adding line break to long name: #{row['Name']}"
+              row['Name'] = row['Name'].sub(' and ', ' &<br>')
+            end
+            row_html = <<-HTML
+          <div class="label">
+            <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
+            <div class="street">#{row['Street']}</div>
+            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>
+          </div>
+            HTML
+            label_rows << row_html
+          end
+          html = template.sub('<!-- LABELS -->', label_rows.join("\n"))
+          File.write("output_#{idx}.html", html)
+        end
       end
     else
         abort "unsupported content mode #{content_mode.inspect}"
