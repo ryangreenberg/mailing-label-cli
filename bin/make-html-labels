@@ -1,0 +1,196 @@
+#!/usr/bin/env ruby
+
+require 'bundler/setup'
+require 'optparse'
+
+def parse(args)
+  options = {}
+  OptionParser.new do |opts|
+        opts.on('--template NAME', "Label template to use for layout (default: #{options[:template]})") do |template|
+            template = template.to_sym
+            unless Templates.all.include?(template.to_sym)
+                known = Templates.all.keys.join(", ")
+                raise OptionParser::InvalidArgument, "Unknown template '#{template}'\nSupported templates: #{known}"
+            end
+            options[:template] = template
+        end
+
+        opts.on('--merge-data FILE', "Path to TSV with rows to populate labels") do |file|
+            options[:merge_data] = file
+        end
+
+        opts.on('--format STRING', "Template string to generate label from rows in merge data") do |fmt|
+            options[:format] = fmt
+        end
+
+        opts.on('--single-file', "Output all pages to a single HTML file instead of one file per page") do
+            options[:single_file] = true
+        end
+
+        opts.separator ""
+        # opts.separator format_docs
+
+        opts.separator ""
+        # opts.separator template_docs
+    end.parse(args)
+
+    options
+end
+
+module Templates
+    def self.default
+        :avery_5160
+    end
+
+    # Measurements for margins and gutters are expressed
+    # in PostScript points (72 pts)
+    def self.all
+        {
+            avery_5160: {
+                paper_size: 'LETTER',
+
+                top_margin: 36,
+                bottom_margin: 36,
+                left_margin: 15.822,
+                right_margin: 15.822,
+
+                columns: 3,
+                rows: 10,
+
+                column_gutter: 15,
+                row_gutter: 0 ,
+            },
+            avery_5195: {
+                paper_size: 'LETTER',
+
+                top_margin: 36,
+                bottom_margin: 36,
+                left_margin: 22,
+                right_margin: 22,
+
+                columns: 4,
+                rows: 15,
+
+                column_gutter: 22,
+                row_gutter: 0 ,
+            },
+            avery_15660: {
+                paper_size: 'LETTER',
+
+                top_margin: 36,
+                bottom_margin: 36,
+                left_margin: 14,
+                right_margin: 14,
+
+                columns: 3,
+                rows: 10,
+
+                column_gutter: 9,
+                row_gutter: 0 ,
+            }
+        }
+    end
+end
+
+
+def main(args)
+    options = begin
+        parse(args)
+    rescue OptionParser::InvalidArgument => ex
+        warn ex
+        exit 1
+    end
+
+    template_name = (options[:template] || Templates.default).to_sym
+    template = Templates.all[template_name]
+
+    merge_data = options[:merge_data]
+    content = options[:content]
+
+    if merge_data && content
+        abort "Cannot specify --merge-data and --content"
+    end
+
+    # merge_data => generate pages for each row
+    # content => generate one page of labels with content on each label
+    # debug => labels with outline
+    content_mode = if merge_data
+        :merge_data
+    elsif content
+        :content
+    else
+        :debug
+    end
+
+    warn "Template: #{template_name}"
+    warn template.inspect
+
+    warn "Output: #{options[:output]}"
+
+    case content_mode
+    when :debug
+        # 1.upto(template[:columns]) do |col|
+        #     1.upto(template[:rows]) do |row|
+        #         # text is 1-indexed; offsets are 0-indexed
+        #         grid_box = document.grid(row - 1, col - 1)
+        #         grid_box.bounding_box do
+        #             document.stroke_bounds
+        #             document.text "row #{row}, column #{col}", align: :center, valign: :center
+        #         end
+        #     end
+        # end
+
+    when :merge_data
+        warn "#{merge_data}:"
+        rows = File.read(merge_data).split("\n").map {|line| line.split("\t")}
+        headers = rows.first.map {|ea| ea.strip }
+        rows = rows[1..-1].map {|row| headers.zip(row).to_h }
+
+        warn "Rows: #{rows.size}"
+        warn "Headers: #{headers.inspect}"
+
+      template = File.read('label_template.html')
+      single_file = options[:single_file]
+
+      # Build HTML for each page (30 labels per page)
+      pages = rows.each_slice(30).map do |page_rows|
+        label_html = page_rows.map do |row|
+          is_long = row['Name'].length >= 35
+          if is_long
+            warn "Adding line break to long name: #{row['Name']}"
+            row['Name'] = row['Name'].sub(' and ', ' &<br>')
+          end
+          country_html = if row['Country'] && !row['Country'].strip.empty?
+            "\n            <div class=\"country\">#{row['Country']}</div>"
+          else
+            ""
+          end
+          <<-HTML
+          <div class="label">
+            <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
+            <div class="street">#{row['Street']}</div>
+            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>#{country_html}
+          </div>
+          HTML
+        end
+        label_html.join("\n")
+      end
+
+      if single_file
+        all_pages = pages.map { |labels| "<div class=\"page\">\n#{labels}\n  </div>" }
+        html = template.sub('<div class="page">', '').sub('</div>', '')
+        html = html.sub('<!-- LABELS -->', all_pages.join("\n"))
+        File.write("output.html", html)
+      else
+        pages.each_with_index do |labels, idx|
+          html = template.sub('<!-- LABELS -->', labels)
+          File.write("output_#{idx}.html", html)
+        end
+      end
+    else
+        abort "unsupported content mode #{content_mode.inspect}"
+    end
+
+end
+
+main(ARGV) if $PROGRAM_NAME == __FILE__
