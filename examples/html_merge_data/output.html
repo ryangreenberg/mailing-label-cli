@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Labels</title>
+  <style>
+@page {
+    size: 612pt 792pt;
+    margin: 0;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+body {
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.2;
+}
+
+.page {
+    width: 612pt;
+    height: 792pt;
+    padding: 36pt 15.822pt 36pt 15.822pt;
+    overflow: hidden;
+
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(10, minmax(0, 1fr));
+    column-gap: 15pt;
+    row-gap: 0pt;
+
+    break-after: page;
+}
+
+.page:last-of-type {
+    break-after: auto;
+}
+
+.label {
+    padding: 4pt 7pt;
+    overflow: hidden;
+    text-align: center;
+    text-wrap: balance;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.label-content {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.label-content :empty:not(br) {
+    display: none;
+}
+
+.debug .label {
+    outline: 0.5pt solid #000;
+    outline-offset: -0.25pt;
+}
+
+.print-hint {
+    display: none;
+}
+
+@media screen {
+    body {
+        background: #e5e5e5;
+        padding: 16px 0;
+    }
+
+    .print-hint {
+        display: block;
+        width: 612pt;
+        margin: 0 auto 16px;
+        font: 13px/1.4 system-ui, sans-serif;
+        color: #444;
+    }
+
+    .page {
+        margin: 0 auto 16px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    .label {
+        outline: 1px dashed #ccc;
+        outline-offset: -1px;
+    }
+
+    .label.shrunk {
+        outline-color: #e69500;
+    }
+
+    .label.overflow {
+        outline: 2px solid #d00;
+        outline-offset: -2px;
+    }
+}
+
+
+.label {
+    font-family: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 10pt;
+}
+
+.name {
+    font-weight: bold;
+    padding-bottom: 2px;
+}
+
+.country {
+    text-transform: uppercase;
+}
+
+  </style>
+</head>
+<body class="">
+  <p class="print-hint">
+    10 labels on 1 sheet (avery_5160).
+    Print at 100% scale ("Actual size") with margins set to None and headers and footers off.<span class="overflow-count"></span>
+  </p>
+    <div class="page">
+      <div class="label"><div class="label-content"><div class="name">Elizabeth Bennet</div><div class="street">Longbourn House</div><div class="city">Meryton, Hertfordshire AL9 5HX</div><div class="country">United Kingdom</div></div></div>
+      <div class="label"><div class="label-content"><div class="name">John Doe</div><div class="street">123 Main St</div><div class="city">Springfield, IL 62704</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Jane Smith &amp; Family</div><div class="street">456 Oak Ave, Apt 12B</div><div class="city">Oakville, TX 75001</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Mr. Fitzwilliam Darcy and Mrs. Elizabeth Darcy</div><div class="street">1 Pemberley Park</div><div class="city">Lambton, Derbyshire DE45 1PP</div><div class="country">United Kingdom</div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Robert Johnson</div><div class="street">789 Pine St</div><div class="city">Pineville, CA 90210</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Emily Davis</div><div class="street">101 Elm St</div><div class="city">Elmsworth, NY 12345</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">The Honorable Bartholomew Featherstonehaugh-Cholmondeley III and Family</div><div class="street">Suite 4200, The Extraordinarily Long Building Name Tower, 10000 Northwest Industrial Parkway Boulevard</div><div class="city">Rancho Santa Margarita, CA 92688</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Marie Tremblay</div><div class="street">742 Rue Sainte-Catherine O</div><div class="city">Montréal, QC H3B 1B8</div><div class="country">Canada</div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Tom &lt;Tommy&gt; O&#39;Brien</div><div class="street">55 Water St</div><div class="city">Brooklyn, NY 11201</div><div class="country"></div></div></div>
+      <div class="label"><div class="label-content"><div class="name">Sam Lee</div><div class="street">PO Box 77</div><div class="city">Honolulu, HI 96801</div><div class="country"></div></div></div>
+    </div>
+  <script>
+(function () {
+    var MIN_SCALE = 0.7;
+    var STEP = 0.05;
+
+    function overflows(label, content) {
+        var style = getComputedStyle(label);
+        var box = label.getBoundingClientRect();
+        var availableHeight = box.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        var tooTall = content.getBoundingClientRect().height > availableHeight + 0.5;
+        var tooWide = content.scrollWidth > content.clientWidth + 1;
+        return tooTall || tooWide;
+    }
+
+    function fit() {
+        var problems = [];
+        document.querySelectorAll('.label').forEach(function (label) {
+            var content = label.querySelector('.label-content');
+            if (!content) return;
+
+            var scale = 1;
+            content.style.zoom = '';
+            label.classList.remove('shrunk', 'overflow');
+
+            while (overflows(label, content) && scale - STEP >= MIN_SCALE - 0.001) {
+                scale -= STEP;
+                content.style.zoom = scale.toFixed(2);
+            }
+
+            if (scale < 1) label.classList.add('shrunk');
+            if (overflows(label, content)) {
+                label.classList.add('overflow');
+                problems.push(content.textContent.trim().replace(/\s+/g, ' '));
+            }
+        });
+
+        if (problems.length) {
+            console.warn(problems.length + ' label(s) overflow:\n' + problems.join('\n'));
+        }
+        var status = document.querySelector('.print-hint .overflow-count');
+        if (status) {
+            status.textContent = problems.length
+                ? ' ' + problems.length + ' label(s) do not fit and are outlined in red.'
+                : '';
+        }
+    }
+
+    fit();
+    window.addEventListener('load', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+
+  </script>
+</body>
+</html>

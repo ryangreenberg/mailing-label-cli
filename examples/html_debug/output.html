@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Labels</title>
+  <style>
+@page {
+    size: 612pt 792pt;
+    margin: 0;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+body {
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 10pt;
+    line-height: 1.2;
+}
+
+.page {
+    width: 612pt;
+    height: 792pt;
+    padding: 36pt 15.822pt 36pt 15.822pt;
+    overflow: hidden;
+
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(10, minmax(0, 1fr));
+    column-gap: 15pt;
+    row-gap: 0pt;
+
+    break-after: page;
+}
+
+.page:last-of-type {
+    break-after: auto;
+}
+
+.label {
+    padding: 4pt 7pt;
+    overflow: hidden;
+    text-align: center;
+    text-wrap: balance;
+
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+
+.label-content {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.label-content :empty:not(br) {
+    display: none;
+}
+
+.debug .label {
+    outline: 0.5pt solid #000;
+    outline-offset: -0.25pt;
+}
+
+.print-hint {
+    display: none;
+}
+
+@media screen {
+    body {
+        background: #e5e5e5;
+        padding: 16px 0;
+    }
+
+    .print-hint {
+        display: block;
+        width: 612pt;
+        margin: 0 auto 16px;
+        font: 13px/1.4 system-ui, sans-serif;
+        color: #444;
+    }
+
+    .page {
+        margin: 0 auto 16px;
+        background: #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    }
+
+    .label {
+        outline: 1px dashed #ccc;
+        outline-offset: -1px;
+    }
+
+    .label.shrunk {
+        outline-color: #e69500;
+    }
+
+    .label.overflow {
+        outline: 2px solid #d00;
+        outline-offset: -2px;
+    }
+}
+
+
+  </style>
+</head>
+<body class="debug">
+  <p class="print-hint">
+    30 labels on 1 sheet (avery_5160).
+    Print at 100% scale ("Actual size") with margins set to None and headers and footers off.<span class="overflow-count"></span>
+  </p>
+    <div class="page">
+      <div class="label"><div class="label-content">row 1, column 1</div></div>
+      <div class="label"><div class="label-content">row 1, column 2</div></div>
+      <div class="label"><div class="label-content">row 1, column 3</div></div>
+      <div class="label"><div class="label-content">row 2, column 1</div></div>
+      <div class="label"><div class="label-content">row 2, column 2</div></div>
+      <div class="label"><div class="label-content">row 2, column 3</div></div>
+      <div class="label"><div class="label-content">row 3, column 1</div></div>
+      <div class="label"><div class="label-content">row 3, column 2</div></div>
+      <div class="label"><div class="label-content">row 3, column 3</div></div>
+      <div class="label"><div class="label-content">row 4, column 1</div></div>
+      <div class="label"><div class="label-content">row 4, column 2</div></div>
+      <div class="label"><div class="label-content">row 4, column 3</div></div>
+      <div class="label"><div class="label-content">row 5, column 1</div></div>
+      <div class="label"><div class="label-content">row 5, column 2</div></div>
+      <div class="label"><div class="label-content">row 5, column 3</div></div>
+      <div class="label"><div class="label-content">row 6, column 1</div></div>
+      <div class="label"><div class="label-content">row 6, column 2</div></div>
+      <div class="label"><div class="label-content">row 6, column 3</div></div>
+      <div class="label"><div class="label-content">row 7, column 1</div></div>
+      <div class="label"><div class="label-content">row 7, column 2</div></div>
+      <div class="label"><div class="label-content">row 7, column 3</div></div>
+      <div class="label"><div class="label-content">row 8, column 1</div></div>
+      <div class="label"><div class="label-content">row 8, column 2</div></div>
+      <div class="label"><div class="label-content">row 8, column 3</div></div>
+      <div class="label"><div class="label-content">row 9, column 1</div></div>
+      <div class="label"><div class="label-content">row 9, column 2</div></div>
+      <div class="label"><div class="label-content">row 9, column 3</div></div>
+      <div class="label"><div class="label-content">row 10, column 1</div></div>
+      <div class="label"><div class="label-content">row 10, column 2</div></div>
+      <div class="label"><div class="label-content">row 10, column 3</div></div>
+    </div>
+  <script>
+(function () {
+    var MIN_SCALE = 0.7;
+    var STEP = 0.05;
+
+    function overflows(label, content) {
+        var style = getComputedStyle(label);
+        var box = label.getBoundingClientRect();
+        var availableHeight = box.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        var tooTall = content.getBoundingClientRect().height > availableHeight + 0.5;
+        var tooWide = content.scrollWidth > content.clientWidth + 1;
+        return tooTall || tooWide;
+    }
+
+    function fit() {
+        var problems = [];
+        document.querySelectorAll('.label').forEach(function (label) {
+            var content = label.querySelector('.label-content');
+            if (!content) return;
+
+            var scale = 1;
+            content.style.zoom = '';
+            label.classList.remove('shrunk', 'overflow');
+
+            while (overflows(label, content) && scale - STEP >= MIN_SCALE - 0.001) {
+                scale -= STEP;
+                content.style.zoom = scale.toFixed(2);
+            }
+
+            if (scale < 1) label.classList.add('shrunk');
+            if (overflows(label, content)) {
+                label.classList.add('overflow');
+                problems.push(content.textContent.trim().replace(/\s+/g, ' '));
+            }
+        });
+
+        if (problems.length) {
+            console.warn(problems.length + ' label(s) overflow:\n' + problems.join('\n'));
+        }
+        var status = document.querySelector('.print-hint .overflow-count');
+        if (status) {
+            status.textContent = problems.length
+                ? ' ' + problems.length + ' label(s) do not fit and are outlined in red.'
+                : '';
+        }
+    }
+
+    fit();
+    window.addEventListener('load', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+
+  </script>
+</body>
+</html>

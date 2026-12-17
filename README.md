@@ -18,6 +18,25 @@ To generate a PDF where each label's content comes from a TSV data source, use `
 
 You can use Prawn inline styles in your format string, like `<font size='8'>Small</font>`. See "text/inline.rb" in the [Prawn manual](https://prawnpdf.org/manual.pdf) for information about supported formatting.
 
+## HTML labels
+
+`bin/make-html-labels` takes the same options as `make-labels` but writes a single self-contained HTML file that you print from a browser. Label content is HTML and can be styled with CSS, which is more flexible than Prawn's inline formatting. It uses only the Ruby standard library.
+
+```sh
+bin/make-html-labels \
+    --merge-data addresses.tsv \
+    --css style.css \
+    --format '<div class="name">%name</div><div>%address</div><div>%city, %state %zip</div>'
+```
+
+- The page layout is generated from the same templates as `make-labels`, so `--template` works the same way.
+- `--format` and `--content` are HTML. Values from the merge data are escaped. Elements that end up empty, like a country line on domestic addresses, are hidden.
+- `--css FILE` adds your own stylesheet. `--font NAME:PATH` embeds a font you can reference with `font-family`.
+- Content that is too big for its label is scaled down to fit (to 70% at most). When viewing the file in a browser, shrunk labels are outlined in orange and labels that still overflow are outlined in red. The outlines are not printed.
+- Print at 100% scale with margins set to "None". Or use `--output labels.pdf` to have headless Chrome write a PDF (set `CHROME` if it can't be found).
+
+Run `bin/make-html-labels --help` for all options.
+
 ## Examples
 Each directory in `./examples` contains `run.sh` with a sample invocation of `make-labels`.
 

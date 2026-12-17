@@ -1,18 +1,92 @@
 #!/usr/bin/env ruby
 
-require 'bundler/setup'
+# Generates a self-contained HTML file of labels that can be printed from a
+# browser. Uses only the Ruby standard library.
+
 require 'optparse'
+require 'cgi/escape'
+require 'tmpdir'
 
 def parse(args)
-  options = {}
-  OptionParser.new do |opts|
+    options = {
+        template: Templates.default,
+        output: 'output.html',
+        fonts: {},
+        css: [],
+
+        content: nil,
+        merge_data: nil,
+        format: nil,
+    }
+
+    format_docs =<<-EOS.gsub(/^ +/, '')
+        FORMATTING
+        A --format string can reference any column in the merge data with a percent sign.
+        If the columns of the --merge-data TSV are name and address, reference them
+        with %name and %address. Use %n for a line break.
+
+        --format and --content strings are HTML, so you can use any markup you like:
+        <b>%name</b>%n%address
+        <div class="name">%name</div><div class="street">%address</div>
+
+        Values from the merge data are HTML-escaped. Elements that end up empty
+        (like a country line for domestic addresses) are hidden.
+
+        Without --format, each non-empty column is output on its own line as
+        <div class="field field-COLUMN">.
+
+        STYLING
+        Use --css to add your own styles. Useful selectors:
+        .label          every label (font, size, alignment, padding)
+        .label-content  the content inside a label
+        .field-COLUMN   a column, when not using --format
+
+        Content that does not fit on a label is scaled down to fit. Labels that
+        still overflow are outlined in red on screen and listed in the browser console.
+    EOS
+
+    templates = Templates.all
+        .map {|name, config| "  - #{name}: #{config[:rows]} rows, #{config[:columns]} columns" }
+        .join("\n")
+
+    template_docs =<<-EOS.gsub(/^ +/, '')
+        TEMPLATES
+        The following templates are supported:
+        #{templates}
+    EOS
+
+    OptionParser.new do |opts|
         opts.on('--template NAME', "Label template to use for layout (default: #{options[:template]})") do |template|
             template = template.to_sym
-            unless Templates.all.include?(template.to_sym)
+            unless Templates.all.include?(template)
                 known = Templates.all.keys.join(", ")
                 raise OptionParser::InvalidArgument, "Unknown template '#{template}'\nSupported templates: #{known}"
             end
             options[:template] = template
+        end
+
+        opts.on('--output FILE', "Path to write output (default: #{options[:output]})",
+                "Use a .pdf extension to print to PDF with headless Chrome") do |file|
+            options[:output] = file
+        end
+
+        opts.on('--font NAME:PATH', "Embed font with name and path (example: MyFont:path/to/my_font.ttf)") do |font|
+            name, path = font.split(':', 2)
+            unless name && path
+                raise OptionParser::InvalidArgument, "Cannot parse font_name:font_path from '#{font}'"
+            end
+            options[:fonts][name] = path
+        end
+
+        opts.on('--css FILE', "Stylesheet to include in the output (can be repeated)") do |file|
+            options[:css] << file
+        end
+
+        opts.separator ""
+        opts.separator "CONTENT"
+
+        opts.on('--content CONTENT', "Content to repeat on each label") do |content|
+            options[:content] = content
         end
 
         opts.on('--merge-data FILE', "Path to TSV with rows to populate labels") do |file|
@@ -23,15 +97,11 @@ def parse(args)
             options[:format] = fmt
         end
 
-        opts.on('--single-file', "Output all pages to a single HTML file instead of one file per page") do
-            options[:single_file] = true
-        end
+        opts.separator ""
+        opts.separator format_docs
 
         opts.separator ""
-        # opts.separator format_docs
-
-        opts.separator ""
-        # opts.separator template_docs
+        opts.separator template_docs
     end.parse(args)
 
     options
@@ -42,8 +112,17 @@ module Templates
         :avery_5160
     end
 
+    # Width and height in PostScript points (72 pts per inch)
+    def self.paper_sizes
+        {
+            'LETTER' => [612, 792],
+            'A4' => [595.28, 841.89],
+        }
+    end
+
     # Measurements for margins and gutters are expressed
-    # in PostScript points (72 pts)
+    # in PostScript points (72 pts), which are also valid CSS units.
+    # These match the templates in bin/make-labels.
     def self.all
         {
             avery_5160: {
@@ -92,17 +171,332 @@ module Templates
     end
 end
 
+def h(text)
+    CGI.escapeHTML(text.to_s)
+end
+
+# Layout CSS is generated from the template so every template works without
+# a hand-written stylesheet.
+def layout_css(template)
+    width, height = Templates.paper_sizes.fetch(template[:paper_size])
+
+    <<~CSS
+        @page {
+            size: #{width}pt #{height}pt;
+            margin: 0;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 10pt;
+            line-height: 1.2;
+        }
+
+        .page {
+            width: #{width}pt;
+            height: #{height}pt;
+            padding: #{template[:top_margin]}pt #{template[:right_margin]}pt #{template[:bottom_margin]}pt #{template[:left_margin]}pt;
+            overflow: hidden;
+
+            display: grid;
+            grid-template-columns: repeat(#{template[:columns]}, minmax(0, 1fr));
+            grid-template-rows: repeat(#{template[:rows]}, minmax(0, 1fr));
+            column-gap: #{template[:column_gutter]}pt;
+            row-gap: #{template[:row_gutter]}pt;
+
+            break-after: page;
+        }
+
+        .page:last-of-type {
+            break-after: auto;
+        }
+
+        .label {
+            padding: 4pt 7pt;
+            overflow: hidden;
+            text-align: center;
+            text-wrap: balance;
+
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .label-content {
+            max-width: 100%;
+            min-width: 0;
+        }
+
+        .label-content :empty:not(br) {
+            display: none;
+        }
+
+        .debug .label {
+            outline: 0.5pt solid #000;
+            outline-offset: -0.25pt;
+        }
+
+        .print-hint {
+            display: none;
+        }
+
+        @media screen {
+            body {
+                background: #e5e5e5;
+                padding: 16px 0;
+            }
+
+            .print-hint {
+                display: block;
+                width: #{width}pt;
+                margin: 0 auto 16px;
+                font: 13px/1.4 system-ui, sans-serif;
+                color: #444;
+            }
+
+            .page {
+                margin: 0 auto 16px;
+                background: #fff;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+            }
+
+            .label {
+                outline: 1px dashed #ccc;
+                outline-offset: -1px;
+            }
+
+            .label.shrunk {
+                outline-color: #e69500;
+            }
+
+            .label.overflow {
+                outline: 2px solid #d00;
+                outline-offset: -2px;
+            }
+        }
+    CSS
+end
+
+FONT_FORMATS = {
+    '.ttf' => ['font/ttf', 'truetype'],
+    '.otf' => ['font/otf', 'opentype'],
+    '.woff' => ['font/woff', 'woff'],
+    '.woff2' => ['font/woff2', 'woff2'],
+}
+
+# Fonts are embedded so the output file works anywhere
+def font_css(fonts)
+    fonts.map do |name, path|
+        abort "Font file not found: #{path}" unless File.file?(path)
+        mime, format = FONT_FORMATS.fetch(File.extname(path).downcase) do
+            abort "Unsupported font type: #{path} (supported: #{FONT_FORMATS.keys.join(', ')})"
+        end
+        data = [File.binread(path)].pack('m0')
+        warn "Embedded font #{name} from #{path}"
+
+        <<~CSS
+            @font-face {
+                font-family: "#{name.gsub(/["\\]/, '')}";
+                src: url(data:#{mime};base64,#{data}) format("#{format}");
+            }
+        CSS
+    end.join("\n")
+end
+
+# Scales down content that doesn't fit on its label and flags anything that
+# still overflows at the minimum scale.
+FIT_SCRIPT = <<~JS
+    (function () {
+        var MIN_SCALE = 0.7;
+        var STEP = 0.05;
+
+        function overflows(label, content) {
+            var style = getComputedStyle(label);
+            var box = label.getBoundingClientRect();
+            var availableHeight = box.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+            var tooTall = content.getBoundingClientRect().height > availableHeight + 0.5;
+            var tooWide = content.scrollWidth > content.clientWidth + 1;
+            return tooTall || tooWide;
+        }
+
+        function fit() {
+            var problems = [];
+            document.querySelectorAll('.label').forEach(function (label) {
+                var content = label.querySelector('.label-content');
+                if (!content) return;
+
+                var scale = 1;
+                content.style.zoom = '';
+                label.classList.remove('shrunk', 'overflow');
+
+                while (overflows(label, content) && scale - STEP >= MIN_SCALE - 0.001) {
+                    scale -= STEP;
+                    content.style.zoom = scale.toFixed(2);
+                }
+
+                if (scale < 1) label.classList.add('shrunk');
+                if (overflows(label, content)) {
+                    label.classList.add('overflow');
+                    problems.push(content.textContent.trim().replace(/\\s+/g, ' '));
+                }
+            });
+
+            if (problems.length) {
+                console.warn(problems.length + ' label(s) overflow:\\n' + problems.join('\\n'));
+            }
+            var status = document.querySelector('.print-hint .overflow-count');
+            if (status) {
+                status.textContent = problems.length
+                    ? ' ' + problems.length + ' label(s) do not fit and are outlined in red.'
+                    : '';
+            }
+        }
+
+        fit();
+        window.addEventListener('load', fit);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    })();
+JS
+
+def read_merge_data(path)
+    abort "Merge data file not found: #{path}" unless File.file?(path)
+
+    lines = File.read(path, encoding: 'bom|utf-8').split(/\r?\n/).reject {|line| line.strip.empty? }
+    abort "No header row in #{path}" if lines.empty?
+
+    headers = lines.first.split("\t").map {|ea| ea.strip }
+    rows = lines[1..-1].map do |line|
+        values = line.split("\t", -1).map {|ea| ea.strip }
+        headers.zip(values).to_h
+    end
+
+    [headers, rows]
+end
+
+# Replaces %column references with escaped values from the row and %n with a
+# line break. Longer column names win so %name isn't read as %n + "ame".
+def apply_format(format, row)
+    keys = (row.keys + ['n']).uniq.sort_by {|key| -key.length }
+    pattern = /%(#{keys.map {|key| Regexp.escape(key) }.join('|')})/
+
+    format.gsub(pattern) do
+        key = $1
+        row.key?(key) ? h(row[key]) : '<br>'
+    end
+end
+
+def default_row_html(row)
+    row.reject {|_, value| value.nil? || value.empty? }.map do |key, value|
+        slug = key.downcase.gsub(/[^a-z0-9]+/, '-').gsub(/^-|-$/, '')
+        %Q(<div class="field field-#{slug}">#{h(value)}</div>)
+    end.join
+end
+
+def label_html(content)
+    %Q(      <div class="label"><div class="label-content">#{content}</div></div>)
+end
+
+def page_html(labels)
+    %Q(    <div class="page">\n#{labels.join("\n")}\n    </div>)
+end
+
+def document_html(template_name:, pages:, label_count:, css:, debug:)
+    sheets = pages.size == 1 ? "1 sheet" : "#{pages.size} sheets"
+
+    <<~HTML
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <title>Labels</title>
+          <style>
+        #{css.join("\n")}
+          </style>
+        </head>
+        <body class="#{debug ? 'debug' : ''}">
+          <p class="print-hint">
+            #{label_count} labels on #{sheets} (#{h(template_name)}).
+            Print at 100% scale ("Actual size") with margins set to None and headers and footers off.<span class="overflow-count"></span>
+          </p>
+        #{pages.join("\n")}
+          <script>
+        #{FIT_SCRIPT}
+          </script>
+        </body>
+        </html>
+    HTML
+end
+
+CHROME_PATHS = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+]
+CHROME_COMMANDS = %w[google-chrome google-chrome-stable chromium chromium-browser chrome]
+
+def find_chrome
+    return ENV['CHROME'] if ENV['CHROME'] && !ENV['CHROME'].empty?
+
+    path = CHROME_PATHS.find {|ea| File.executable?(ea) }
+    return path if path
+
+    CHROME_COMMANDS.each do |command|
+        ENV['PATH'].split(File::PATH_SEPARATOR).each do |dir|
+            candidate = File.join(dir, command)
+            return candidate if File.executable?(candidate)
+        end
+    end
+
+    nil
+end
+
+def write_pdf(html, output)
+    chrome = find_chrome
+    abort "Cannot find Chrome to write a PDF. Set CHROME to its path, or output .html and print from a browser." unless chrome
+
+    Dir.mktmpdir('make-html-labels') do |dir|
+        html_path = File.join(dir, 'labels.html')
+        File.write(html_path, html)
+
+        is_success = system(
+            chrome,
+            '--headless',
+            '--disable-gpu',
+            '--no-pdf-header-footer',
+            '--virtual-time-budget=5000',
+            "--user-data-dir=#{File.join(dir, 'profile')}",
+            "--print-to-pdf=#{File.expand_path(output)}",
+            "file://#{html_path}",
+            out: File::NULL,
+            err: File::NULL
+        )
+        abort "Chrome failed to write #{output}" unless is_success && File.file?(output)
+    end
+end
 
 def main(args)
     options = begin
         parse(args)
-    rescue OptionParser::InvalidArgument => ex
+    rescue OptionParser::ParseError => ex
         warn ex
         exit 1
     end
 
-    template_name = (options[:template] || Templates.default).to_sym
+    template_name = options[:template]
     template = Templates.all[template_name]
+    per_page = template[:columns] * template[:rows]
 
     merge_data = options[:merge_data]
     content = options[:content]
@@ -124,73 +518,54 @@ def main(args)
 
     warn "Template: #{template_name}"
     warn template.inspect
+    warn "Content Mode: #{content_mode}"
 
-    warn "Output: #{options[:output]}"
-
-    case content_mode
+    labels = case content_mode
     when :debug
-        # 1.upto(template[:columns]) do |col|
-        #     1.upto(template[:rows]) do |row|
-        #         # text is 1-indexed; offsets are 0-indexed
-        #         grid_box = document.grid(row - 1, col - 1)
-        #         grid_box.bounding_box do
-        #             document.stroke_bounds
-        #             document.text "row #{row}, column #{col}", align: :center, valign: :center
-        #         end
-        #     end
-        # end
+        # Grid items fill row by row
+        1.upto(template[:rows]).flat_map do |row|
+            1.upto(template[:columns]).map do |col|
+                label_html("row #{row}, column #{col}")
+            end
+        end
 
     when :merge_data
+        headers, rows = read_merge_data(merge_data)
         warn "#{merge_data}:"
-        rows = File.read(merge_data).split("\n").map {|line| line.split("\t")}
-        headers = rows.first.map {|ea| ea.strip }
-        rows = rows[1..-1].map {|row| headers.zip(row).to_h }
-
         warn "Rows: #{rows.size}"
         warn "Headers: #{headers.inspect}"
 
-      template = File.read('label_template.html')
-      single_file = options[:single_file]
-
-      # Build HTML for each page (30 labels per page)
-      pages = rows.each_slice(30).map do |page_rows|
-        label_html = page_rows.map do |row|
-          is_long = row['Name'].length >= 35
-          if is_long
-            warn "Adding line break to long name: #{row['Name']}"
-            row['Name'] = row['Name'].sub(' and ', ' &<br>')
-          end
-          country_html = if row['Country'] && !row['Country'].strip.empty?
-            "\n            <div class=\"country\">#{row['Country']}</div>"
-          else
-            ""
-          end
-          <<-HTML
-          <div class="label">
-            <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
-            <div class="street">#{row['Street']}</div>
-            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>#{country_html}
-          </div>
-          HTML
+        rows.map do |row|
+            label_html(options[:format] ? apply_format(options[:format], row) : default_row_html(row))
         end
-        label_html.join("\n")
-      end
 
-      if single_file
-        all_pages = pages.map { |labels| "<div class=\"page\">\n#{labels}\n  </div>" }
-        html = template.sub('<div class="page">', '').sub('</div>', '')
-        html = html.sub('<!-- LABELS -->', all_pages.join("\n"))
-        File.write("output.html", html)
-      else
-        pages.each_with_index do |labels, idx|
-          html = template.sub('<!-- LABELS -->', labels)
-          File.write("output_#{idx}.html", html)
-        end
-      end
-    else
-        abort "unsupported content mode #{content_mode.inspect}"
+    when :content
+        [label_html(content.gsub(/%n/, '<br>'))] * per_page
     end
 
+    pages = labels.each_slice(per_page).map {|page_labels| page_html(page_labels) }
+
+    css = [layout_css(template), font_css(options[:fonts])]
+    options[:css].each do |path|
+        abort "CSS file not found: #{path}" unless File.file?(path)
+        css << File.read(path)
+    end
+
+    html = document_html(
+        template_name: template_name,
+        pages: pages,
+        label_count: labels.size,
+        css: css,
+        debug: content_mode == :debug
+    )
+
+    output = options[:output]
+    warn "Output: #{output}"
+    if File.extname(output).downcase == '.pdf'
+        write_pdf(html, output)
+    else
+        File.write(output, html)
+    end
 end
 
 main(ARGV) if $PROGRAM_NAME == __FILE__
