@@ -152,49 +152,38 @@ def main(args)
       template = File.read('label_template.html')
       single_file = options[:single_file]
 
-      if single_file
-        all_pages = []
-        rows.each_slice(30).each do |page_rows|
-          label_rows = []
-          page_rows.each do |row|
-            is_long = row['Name'].length >= 35
-            if is_long
-              warn "Adding line break to long name: #{row['Name']}"
-              row['Name'] = row['Name'].sub(' and ', ' &<br>')
-            end
-            row_html = <<-HTML
+      # Build HTML for each page (30 labels per page)
+      pages = rows.each_slice(30).map do |page_rows|
+        label_html = page_rows.map do |row|
+          is_long = row['Name'].length >= 35
+          if is_long
+            warn "Adding line break to long name: #{row['Name']}"
+            row['Name'] = row['Name'].sub(' and ', ' &<br>')
+          end
+          country_html = if row['Country'] && !row['Country'].strip.empty?
+            "\n            <div class=\"country\">#{row['Country']}</div>"
+          else
+            ""
+          end
+          <<-HTML
           <div class="label">
             <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
             <div class="street">#{row['Street']}</div>
-            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>
+            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>#{country_html}
           </div>
-            HTML
-            label_rows << row_html
-          end
-          all_pages << "<div class=\"page\">\n#{label_rows.join("\n")}\n  </div>"
+          HTML
         end
+        label_html.join("\n")
+      end
+
+      if single_file
+        all_pages = pages.map { |labels| "<div class=\"page\">\n#{labels}\n  </div>" }
         html = template.sub('<div class="page">', '').sub('</div>', '')
         html = html.sub('<!-- LABELS -->', all_pages.join("\n"))
         File.write("output.html", html)
       else
-        rows.each_slice(30).each.with_index do |page_rows, idx|
-          label_rows = []
-          page_rows.each do |row|
-            is_long = row['Name'].length >= 35
-            if is_long
-              warn "Adding line break to long name: #{row['Name']}"
-              row['Name'] = row['Name'].sub(' and ', ' &<br>')
-            end
-            row_html = <<-HTML
-          <div class="label">
-            <div class="name #{is_long ? 'long' : ''}">#{row['Name']}</div>
-            <div class="street">#{row['Street']}</div>
-            <div class="city">#{row['City']}, #{row['State']} #{row['Zip']}</div>
-          </div>
-            HTML
-            label_rows << row_html
-          end
-          html = template.sub('<!-- LABELS -->', label_rows.join("\n"))
+        pages.each_with_index do |labels, idx|
+          html = template.sub('<!-- LABELS -->', labels)
           File.write("output_#{idx}.html", html)
         end
       end

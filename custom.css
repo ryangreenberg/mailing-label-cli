@@ -13,6 +13,10 @@
 
 }
 
+.country {
+  text-transform: uppercase;
+}
+
 .long {
   /* font-family: "Proxima Nova Condensed", sans-serif; */
 }
